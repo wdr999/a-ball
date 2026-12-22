@@ -74,6 +74,7 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .box .l, .line .l { text-align: left; }
 .box small { color: var(--dim); }
 .box .total td { font-weight: 700; }
+.box td.now { color: var(--gold); font-weight: 700; }
 .box .value { color: var(--gold); font-weight: 700; white-space: nowrap; padding-right: 8px; }
 .box .value + td { width: 118px; white-space: nowrap; }
 tr[data-open], tr[data-card] { cursor: pointer; }

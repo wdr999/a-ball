@@ -95,6 +95,66 @@
     }, 0);
   }
 
+  /* Pitching in this app by the card's grade, strikeout letters and walk letters.
+     Every game is complete, so what the other side's batters did is the starter's
+     line. real... is what the same men did that season, weighted by the innings they
+     have pitched here. */
+  function pitchingGroups(finished, cards) {
+    var here = {};
+    finished.forEach(function (game) {
+      game.rows.forEach(function (p) {
+        if (p.pos !== 'SP') return;
+        var a = here[p.id] || (here[p.id] = { W: 0, L: 0, IP: 0, ER: 0, SO: 0, BB: 0 });
+        if (p.dec === 'w') a.W++; else a.L++;
+        a.IP += p.ip || 0;
+        a.ER += p.er || 0;
+        game.rows.forEach(function (row) {
+          if (row.pos === 'SP' || row.team === p.team) return;
+          var s = parseLog(row.log);
+          a.SO += s.SO;
+          a.BB += s.BB;
+        });
+      });
+    });
+
+    function group(keyOf) {
+      var found = {};
+      Object.keys(cards).forEach(function (id) {
+        var card = cards[id], key = keyOf(card);
+        var g = found[key] || (found[key] = { key: key, pitchers: 0, W: 0, L: 0, IP: 0, ER: 0, SO: 0, BB: 0,
+          realER: 0, realSO: 0, realBB: 0, season: { IP: 0, SO: 0, BB: 0 } });
+        var real = card.stats, a = here[id];
+        g.pitchers++;
+        add(g.season, { IP: real.IP, SO: real.SO, BB: real.BB });
+        if (!a) return;
+        add(g, a);
+        if (real.IP) {
+          g.realER += real.ERA * a.IP / 9;
+          g.realSO += real.SO / real.IP * a.IP;
+          g.realBB += real.BB / real.IP * a.IP;
+        }
+      });
+      return found;
+    }
+
+    function sorted(found, rate) {
+      return Object.keys(found).map(function (k) { return found[k]; })
+        .sort(function (a, b) { return rate(a.season) - rate(b.season); });
+    }
+
+    var grade = group(function (c) { return c.grade; });
+    return {
+      grade: ['A', 'B', 'C', 'D'].map(function (k) {
+        return grade[k] || { key: k, pitchers: 0, W: 0, L: 0, IP: 0, ER: 0, SO: 0, BB: 0, realER: 0 };
+      }),
+      // most strikeouts first, fewest walks first, going by what these pitchers really did
+      strikeout: sorted(group(function (c) { return c.letters.replace(/[^KRXY]/g, ''); }),
+        function (s) { return -s.SO / s.IP; }),
+      walk: sorted(group(function (c) { return c.letters.replace(/[^WZ]/g, ''); }),
+        function (s) { return s.BB / s.IP; })
+    };
+  }
+
   function totals(finished) {
     var batting = {}, pitching = {};
     finished.forEach(function (game) {
@@ -532,7 +592,7 @@
   }
 
   var api = { parseLog: parseLog, summary: summary, standings: standings, totals: totals,
-              leaders: leaders, hitterNotes: hitterNotes, gameHighs: gameHighs, teamStats: teamStats, league: league, avg: avg, era: era, innings: innings };
+              leaders: leaders, hitterNotes: hitterNotes, gameHighs: gameHighs, teamStats: teamStats, pitchingGroups: pitchingGroups, league: league, avg: avg, era: era, innings: innings };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Stats = api;
 })(this);

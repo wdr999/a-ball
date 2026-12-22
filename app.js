@@ -95,13 +95,14 @@
         '<small>' + esc(DATA.names[g.away]) + ' at ' + esc(DATA.names[g.home]) + '</small></button>';
     }
     html += '<nav>' + tab('games', 'Schedule') + tab('standings', 'Standings') + tab('leaders', 'Leaders') +
-      tab('highs', 'Game Highs') + tab('teams', 'Team Stats') + tab('league', 'League Stats') + tab('save', 'Save') + '</nav>';
+      tab('highs', 'Game Highs') + tab('teams', 'Team Stats') + tab('league', 'League Stats') + tab('grades', 'Pitch Grades') + tab('save', 'Save') + '</nav>';
     if (view.tab === 'games') html += schedule();
     else if (view.tab === 'standings') html += standings();
     else if (view.tab === 'leaders') html += leadersPage();
     else if (view.tab === 'highs') html += highsPage();
     else if (view.tab === 'teams') html += teamsPage();
     else if (view.tab === 'league') html += leaguePage();
+    else if (view.tab === 'grades') html += gradesPage();
     else html += savePage();
     return html;
   }
@@ -142,6 +143,29 @@
       '<p class="note">Ties go to the most runs scored per game, then the fewest allowed. ' +
       'Magic is the first-place team&rsquo;s magic number; In means it has clinched, ' +
       'and - marks a team that is eliminated.</p>';
+  }
+
+  // how each pitching grade, strikeout letter and walk letter is doing
+  function gradesPage() {
+    var found = Stats.pitchingGroups(finished(), DATA.pitching);
+    function table(title, heads, rows, cells) {
+      return '<h3>' + title + '</h3><table class="box"><tr><th class="l">Grade</th>' +
+        ['Pitchers'].concat(heads).map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr>' +
+        rows.map(function (g) {
+          return '<tr><td class="l"><b>' + (g.key || 'none') + '</b></td><td>' + g.pitchers + '</td>' +
+            cells(g).map(function (c, i, all) { return '<td' + (i === all.length - 2 ? ' class="now"' : '') + '>' + c + '</td>'; }).join('') +
+            '</tr>';
+        }).join('') + '</table>';
+    }
+    return table('Pitching by grade', ['W-L', 'IP', 'ERA', '1976'], found.grade, function (g) {
+      return [g.W + '-' + g.L, Stats.innings(g.IP), Stats.era(g.ER, g.IP), Stats.era(g.realER, g.IP)];
+    }) + table('Strikeout grades', ['IP', 'SO', 'K/9', '1976'], found.strikeout, function (g) {
+      return [Stats.innings(g.IP), g.SO, Stats.era(g.SO, g.IP), Stats.era(g.realSO, g.IP)];
+    }) + table('Walk grades', ['IP', 'BB', 'W/9', '1976'], found.walk, function (g) {
+      return [Stats.innings(g.IP), g.BB, Stats.era(g.BB, g.IP), Stats.era(g.realBB, g.IP)];
+    }) + '<p class="note">Finished games. Every starter goes the distance. <b>1976</b> is what the same pitchers did that ' +
+      'season, weighted by the innings they have pitched here. The strikeout and walk grades are the letters on the ' +
+      'pitcher&rsquo;s card; <b>none</b> means no letter.</p>';
   }
 
   function playerName(id) { return (DATA.batting[id] || DATA.pitching[id]).name; }

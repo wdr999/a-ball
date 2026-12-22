@@ -299,8 +299,33 @@
         shown.note = notes.join(' ');
       }
 
+      // The game ends at the winning run, except on a home run (as in the Dice 2025 app; apba-web counts
+      // every run on the play). Official scoring then gives the batter only as many bases as the man with
+      // the winning run advanced.
+      var dropped = 0;
+      if (o.kind !== 'HR' && G.half === 1 && G.inning >= 9 && bat().runs + res.runs > fld().runs) {
+        var needed = fld().runs - bat().runs + 1;
+        var asCharted = o.kind;
+        dropped = res.runs - needed;
+        if (res.scorers.length >= needed) {               // lead runner first, so the batter is the last in line
+          res.scorers = res.scorers.slice(0, needed);
+          res.batterScores = false;
+        }
+        res.runs = needed;
+        var bases123 = ['1B', '2B', '3B'];
+        if (bases123.indexOf(o.kind) >= 0) {
+          var went = res.batterScores ? 4 : 4 - res.scorers[needed - 1];
+          o.kind = bases123[Math.min(bases123.indexOf(o.kind) + 1, went) - 1];
+          if (o.kind !== asCharted) {
+            notes.push('Walk-off: the ' + LABELS[asCharted].toLowerCase() + ' counts as a ' + LABELS[o.kind].toLowerCase() + '.');
+            shown.note = notes.join(' ');
+          }
+        }
+        if (dropped || o.kind !== asCharted) G.walkOff = { dropped: dropped };
+      }
+
       var runsBefore = bat().runs;
-      var errRuns = Math.min(o.err, res.runs);
+      var errRuns = Math.max(0, Math.min(o.err, res.runs + dropped) - dropped);
       var isPA = o.kind !== 'RUN';
       var moved = [];                 // sentences about the runners
       var sacrifice = false;
