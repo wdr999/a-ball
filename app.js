@@ -14,7 +14,7 @@
   /* ------------------------------------------------------------ saving */
   // done: finished games played here; live: games under way, as a list of actions;
   // ignored: workbook results set aside by a reset
-  var CARDS = 2;                  // double-column cards; raise it whenever the cards change
+  var CARDS = 3;                  // starters regraded among themselves; raise it whenever the cards change
   function blank() { return { done: {}, live: {}, ignored: {}, cards: CARDS }; }
 
   // a game under way is its dice, so it only means anything with the cards it was rolled on
