@@ -501,7 +501,7 @@
   function rollHtml(last) {
     if (!last) return '<div class="dice">' + dieHtml(0, 'red') + dieHtml(0, 'white') + '</div><p class="result">Play ball!</p>';
     var dice = last.dice.map(function (v, i) { return dieHtml(v, COLORS[i]); }).join('');
-    return '<div class="dice">' + dice + '<span class="number">' + last.roll + ' &rarr; ' + esc(last.face) + '</span>' +
+    return '<div class="dice">' + dice + '<span class="entry"><i>' + last.roll + '-</i><b>' + esc(last.face) + '</b></span>' +
       (last.first ? '<small>column 2</small>' : '') + '</div>' +
       '<p class="result">' + esc(last.label) + '</p>' +
       (last.chart ? '<p class="from">' + (last.bunt ? 'Bunt chart' : 'Chart') + ' ' + last.number + ': ' + esc(last.chart) + '</p>' : '') +

@@ -131,7 +131,12 @@ tr[data-open], tr[data-card] { cursor: pointer; }
 .die.white i.on { background: #111; }
 .die.green { background: #2e9e4f; }
 .plus { font-size: 20px; color: var(--dim); }
-.number { font-size: 22px; font-weight: 700; margin-left: 6px; font-variant-numeric: tabular-nums; }
+/* the roll as its line of the card reads: black dice, red number on white */
+.entry { display: flex; justify-content: center; align-items: center; gap: 7px; min-width: 88px; height: 46px; margin-left: 6px;
+  padding: 0 10px; background: #fff; border: 1px solid #333; border-radius: 8px; box-shadow: 0 2px 4px rgba(0, 0, 0, .4);
+  font: 700 26px Arial, Helvetica, sans-serif; white-space: nowrap; }
+.entry i { font-style: normal; color: #111; }
+.entry b { color: #b3342a; }
 .result { font-size: 25px; font-weight: 800; letter-spacing: .02em; color: var(--gold); }
 .from { font-size: 12px; }
 .flag { font-size: 13px; font-weight: 600; }
