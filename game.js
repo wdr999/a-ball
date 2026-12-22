@@ -7,6 +7,11 @@
    game.act(type, die)   type is 'swing' or 'bunt'; die() gives 1-6. Two dice: the
                          red one is the tens, the white one the ones.
 
+   The cards are double-column: a 0 means roll again and read column 2 at that face,
+   which is a second act(). While game.column2 is set that is what the next one does.
+   A column-2 7 or 8 is read as against a Grade D pitcher, and data.reassign holds the
+   chart's "Double Column Cards, use #N result" notes (apba-web's second_column.py).
+
    A saved game is just the list of actions with their dice, so replaying the list
    rebuilds it exactly. */
 (function (root) {
@@ -125,7 +130,8 @@
       meta: meta,
       sides: [side(meta.away), side(meta.home)],
       inning: 1, half: 0, outs: 0, bases: [null, null, null],
-      pending: 'pa', over: false, plays: [], last: null
+      pending: 'pa', over: false, plays: [], last: null,
+      column2: null               // the roll that showed 0, while column 2 is still to be rolled
     };
     var events = [];            // this half inning, one entry per plate appearance
     var pa = null;              // the plate appearance under way
@@ -233,15 +239,35 @@
     function swingOrBunt(type, die) {
       var batter = G.batter(), pitcher = fld().pitcher;
       var dice = [die(), die()];
-      var face = batter.card.faces[(dice[0] - 1) * 6 + dice[1] - 1];
-      var num = parseInt(face, 10);
+      var first = G.column2;          // set when this roll reads column 2
+      var face = (first ? batter.card.col2 : batter.card.faces)[(dice[0] - 1) * 6 + dice[1] - 1];
+      var roll = '' + dice[0] + dice[1];
+      G.column2 = null;
+      if (!first && face === '0' && batter.card.col2) {
+        G.column2 = { type: type, roll: roll, batter: batter.id };
+        G.last = { batter: batter.id, dice: dice, roll: roll, face: face, chart: '', bunt: type === 'bunt',
+                   label: 'ROLL AGAIN', note: 'A 0: roll again and read column 2.', text: '' };
+        return;
+      }
       var sit = Number(G.bases.map(function (r, i) { return r ? i + 1 : ''; }).join('') || 0);
+      var num = parseInt(face, 10);
+      var grade = pitcher.card.grade, notes = [];
+      if (first && (face === '7' || face === '8')) {
+        grade = 'D';
+        if (type === 'swing' && pitcher.card.grade !== 'D') notes.push('Column-2 ' + face + ': read as against a Grade D pitcher.');
+      }
+      if (first && type === 'swing' && data.reassign[sit + '|' + face]) {
+        num = Number(data.reassign[sit + '|' + face]);
+        notes.push('Column-2 ' + face + ' here: use the ' + num + '.');
+      }
       var runners = G.bases.filter(Boolean);
       var found = type === 'bunt'
         ? buntResult(data, sit, num, G.bases, batter, pitcher.card.ratings)
-        : chartResult(data, sit, num, pitcher.card.grade, G.outs, runners.map(speedOf).join(''), pitcher.card.ratings);
+        : chartResult(data, sit, num, grade, G.outs, runners.map(speedOf).join(''), pitcher.card.ratings);
       var o = unpack(found.result);
-      var shown = { batter: batter.id, dice: dice, roll: '' + dice[0] + dice[1], face: face, chart: found.text, bunt: type === 'bunt' };
+      var shown = { batter: batter.id, dice: dice, roll: roll, face: face, number: num, chart: found.text, bunt: type === 'bunt' };
+      if (first) shown.first = first.roll;
+      if (notes.length) shown.note = notes.join(' ');
       G.last = shown;
       pa.started = true;
 
@@ -255,7 +281,8 @@
       if (o.kind === 'NOPA') {
         var word = /^(foul strike|foul|ball|strike|two strikes)/i.exec(found.text.replace(/^[CD]-/, ''));
         shown.label = /rain|game called/i.test(found.text) ? 'NO PLAY' : word ? word[1].toUpperCase() : 'NO PLAY';
-        shown.note = 'Same batter: ' + (type === 'bunt' ? 'roll again.' : 'swing again.');
+        notes.push('Same batter: ' + (type === 'bunt' ? 'roll again.' : 'swing again.'));
+        shown.note = notes.join(' ');
         shown.text = '';
         return;
       }
@@ -268,7 +295,8 @@
         o.kind = '1B';
         o.batter = 1;
         res = settle(o, G.outs);
-        shown.note = 'Winning run: the bunt counts as a single.';
+        notes.push('Winning run: the bunt counts as a single.');
+        shown.note = notes.join(' ');
       }
 
       var runsBefore = bat().runs;
@@ -390,7 +418,8 @@
           : steals ? (res.outs ? 'STEAL ATTEMPT' : 'STOLEN BASE')
           : o.sub === 'po' ? 'PICKED OFF' : res.outs ? 'OUT ON THE BASES' : 'RUNNERS MOVE';
         text = (called ? called + '. ' : '') + moved.join(' ');
-        shown.note = 'Same batter: ' + (type === 'bunt' ? 'roll again.' : 'swing again.');
+        notes.push('Same batter: ' + (type === 'bunt' ? 'roll again.' : 'swing again.'));
+        shown.note = notes.join(' ');
       } else {
         if (o.kind === 'OUT' && type === 'swing') {
           verb = (OUT_WORDS[o.sub] || OUT_WORDS.ground);
@@ -428,12 +457,13 @@
     }
 
     G.canBunt = function () {
-      return !G.over && G.outs < 2 && G.bases.some(Boolean);
+      return !G.over && !G.column2 && G.outs < 2 && G.bases.some(Boolean);
     };
 
     G.act = function (type, die) {
       if (G.over || (type !== 'swing' && type !== 'bunt')) throw new Error('cannot ' + type + ' now');
-      if (type === 'bunt' && !G.canBunt()) throw new Error('cannot bunt now');
+      if (G.column2) type = G.column2.type;            // a bunt that rolled a 0 is still a bunt
+      else if (type === 'bunt' && !G.canBunt()) throw new Error('cannot bunt now');
       swingOrBunt(type, die);
       advance();
     };

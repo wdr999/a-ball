@@ -175,12 +175,38 @@ button.boxbtn { display: block; margin: 3px 0 0 auto; padding: 4px 10px; font-si
 .card .grade { color: #8a5a00; }
 .card .slow { color: #c62828; }
 .card .fast { color: #1b7f3a; }
-.card table.faces { table-layout: fixed; margin-top: 4px; }
-.card .faces td { text-align: center; padding: 3px 0; border: 1px solid #bbb; }
-.card .faces small { display: block; color: #777; font-size: 10px; line-height: 11px; }
-.card .faces b { font-size: 17px; }
-.card .faces td.hit { background: var(--gold); }
 .card table.now td { font-size: 12px; vertical-align: top; }
 .card table.now td:first-child { font-weight: 800; width: 30px; }
 .card table.now td:nth-child(2) { color: #777; width: 28px; }
 .card table.now tr.safe td.l { font-weight: 700; }
+
+/* apba-web's printable card (backend\app\card_print.py), 2.25 x 3in, blown up to read on a phone:
+   every size is the printed one in units of --u, which fits the card to the screen */
+.pcard { --u: min(1.44px, (100vw - 56px) / 216); width: calc(216 * var(--u)); min-height: calc(288 * var(--u)); box-sizing: border-box; margin: 0 auto; background: #fff; color: #111;
+  border: 1px solid #333; border-radius: calc(10 * var(--u)); overflow: hidden; display: flex; flex-direction: column; text-align: center;
+  padding: calc(4 * var(--u)) calc(5 * var(--u)) calc(5 * var(--u)); font-family: Arial, Helvetica, sans-serif; font-weight: 700; white-space: nowrap;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.pcard b { color: #b3342a; }
+.pcard .top { display: block; padding: 0; font-size: calc(9 * var(--u)); line-height: calc(12 * var(--u)); color: #b3342a; }
+.pcard .given { font-size: calc(10.5 * var(--u)); line-height: calc(12 * var(--u)); color: #b3342a; margin-top: calc(1 * var(--u)); }
+.pcard .last { font-size: calc(20 * var(--u)); line-height: calc(21 * var(--u)); font-weight: 900; color: #b3342a; text-transform: uppercase; }
+.pcard .last.long { font-size: calc(15 * var(--u)); }
+.pcard .pos { font-size: calc(10.5 * var(--u)); line-height: calc(13 * var(--u)); color: #b3342a; }
+.pcard .stats { display: grid; grid-template-columns: repeat(11, auto); justify-content: space-between;
+  font-size: calc(7.5 * var(--u)); line-height: calc(9.5 * var(--u)); margin: calc(1 * var(--u)) 0; }
+.pcard .stats i { font-style: normal; }
+.pcard .stats span { color: #23402c; }
+.pcard .bio { font-size: calc(8.5 * var(--u)); line-height: calc(10.5 * var(--u)); }
+.pcard .rolls { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(12, calc(14 * var(--u)));
+  grid-auto-flow: column; align-items: center; margin-top: calc(3 * var(--u)); font-size: calc(12 * var(--u)); }
+.pcard .rolls div { display: flex; justify-content: center; line-height: calc(12 * var(--u)); }
+.pcard .rolls i { font-style: normal; width: calc(22 * var(--u)); text-align: right; }
+.pcard .rolls b { width: calc(24 * var(--u)); text-align: right; }
+/* double-column card: "12- 13 - 11" = dice face, column 1, column 2 */
+.pcard .rolls.two { font-size: calc(10.5 * var(--u)); }
+.pcard .rolls.two i { width: calc(19 * var(--u)); margin-right: calc(2 * var(--u)); }
+.pcard .rolls.two b { width: auto; min-width: calc(13 * var(--u)); }
+.pcard .rolls.two b.c2 { min-width: calc(12 * var(--u)); margin-left: calc(3 * var(--u)); }
+.pcard .rolls.two b.c2:before { content: "- "; font-weight: 400; }
+.pcard .rolls b.hit { background: var(--gold); border-radius: calc(3 * var(--u)); }
+.dice small { color: var(--dim); font-size: 12px; }

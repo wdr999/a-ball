@@ -14,12 +14,19 @@
   /* ------------------------------------------------------------ saving */
   // done: finished games played here; live: games under way, as a list of actions;
   // ignored: workbook results set aside by a reset
-  function blank() { return { done: {}, live: {}, ignored: {} }; }
+  var CARDS = 2;                  // double-column cards; raise it whenever the cards change
+  function blank() { return { done: {}, live: {}, ignored: {}, cards: CARDS }; }
+
+  // a game under way is its dice, so it only means anything with the cards it was rolled on
+  function upToDate(s) {
+    if (s.cards !== CARDS) { s.live = {}; s.cards = CARDS; }
+    return s;
+  }
 
   function load() {
     try {
       var s = JSON.parse(localStorage.getItem(KEY));
-      if (s && s.done && s.live) return s;
+      if (s && s.done && s.live) return upToDate(s);
     } catch (e) { /* start fresh */ }
     return blank();
   }
@@ -282,7 +289,7 @@
     DATA.games.forEach(function (g) { if (g.result) ignored[g.num] = signature(g.result); });
     try { localStorage.setItem(UNDO, JSON.stringify(saved)); }
     catch (e) { alert('Could not keep a copy for Undo, so nothing was reset.'); return; }
-    saved = { done: {}, live: {}, ignored: ignored };
+    saved = { done: {}, live: {}, ignored: ignored, cards: CARDS };
     store();
     view.tab = 'games';
     goHome();
@@ -292,7 +299,7 @@
     if (!confirm('Undo the last reset?\n\nThe results from before it come back. Anything played since is thrown away.')) return;
     try {
       var before = JSON.parse(localStorage.getItem(UNDO));
-      saved = { done: before.done, live: before.live, ignored: before.ignored || {} };
+      saved = upToDate({ done: before.done, live: before.live, ignored: before.ignored || {}, cards: before.cards });
     } catch (e) { alert('There is nothing to undo.'); return; }
     localStorage.removeItem(UNDO);
     store();
@@ -494,15 +501,17 @@
   function rollHtml(last) {
     if (!last) return '<div class="dice">' + dieHtml(0, 'red') + dieHtml(0, 'white') + '</div><p class="result">Play ball!</p>';
     var dice = last.dice.map(function (v, i) { return dieHtml(v, COLORS[i]); }).join('');
-    return '<div class="dice">' + dice + '<span class="number">' + last.roll + ' &rarr; ' + esc(last.face) + '</span></div>' +
+    return '<div class="dice">' + dice + '<span class="number">' + last.roll + ' &rarr; ' + esc(last.face) + '</span>' +
+      (last.first ? '<small>column 2</small>' : '') + '</div>' +
       '<p class="result">' + esc(last.label) + '</p>' +
-      '<p class="from">' + (last.bunt ? 'Bunt chart' : 'Chart') + ' ' + esc(last.face) + ': ' + esc(last.chart) + '</p>' +
+      (last.chart ? '<p class="from">' + (last.bunt ? 'Bunt chart' : 'Chart') + ' ' + last.number + ': ' + esc(last.chart) + '</p>' : '') +
       (last.note ? '<p class="flag">' + esc(last.note) + '</p>' : '') +
       (last.text ? '<p class="said">' + esc(last.text) + '</p>' : '');
   }
 
   function buttons(G) {
     if (G.over) return '<button class="swing" data-do="home">Back to schedule</button>';
+    if (G.column2) return '<button class="swing extra" data-act="swing">Roll Column 2</button>';
     return '<button class="bunt" data-act="bunt"' + (G.canBunt() ? '' : ' disabled') + '>Bunt</button>' +
       '<button class="swing" data-act="swing">Swing Away</button>';
   }
@@ -556,18 +565,29 @@
     W: 'walks more', Z: 'walks fewer'
   };
 
-  // the card as printed: a column for each red die, a row for each white one
-  function faceGrid(card, rolled) {
-    var html = '<table class="faces">';
-    for (var w = 1; w <= 6; w++) {
-      html += '<tr>';
-      for (var r = 1; r <= 6; r++) {
-        var face = card.faces[(r - 1) * 6 + w - 1];
-        html += '<td' + (rolled === '' + r + w ? ' class="hit"' : '') + '><small>' + r + w + '</small><b>' + face + '</b></td>';
-      }
-      html += '</tr>';
+  // the 36 results as apba-web prints them: "dice- column 1 - column 2", reading down three columns
+  function rollsHtml(card, hit1, hit2) {
+    var html = '';
+    for (var i = 0; i < 36; i++) {
+      var dice = '' + (Math.floor(i / 6) + 1) + (i % 6 + 1);
+      html += '<div><i>' + dice + '-</i><b' + (hit1 === dice ? ' class="hit"' : '') + '>' + (card.faces ? card.faces[i] : '-') + '</b>' +
+        (card.col2 ? '<b class="c2' + (hit2 === dice ? ' hit' : '') + '">' + card.col2[i] + '</b>' : '') + '</div>';
     }
-    return html + '</table>';
+    return '<div class="rolls' + (card.col2 ? ' two' : '') + '">' + html + '</div>';
+  }
+
+  // apba-web's printable card: the top comes from its card page (data.js), the results are added here
+  function printedCard(card, id) {
+    var last = current && current.last && current.last.batter === id ? current.last : null;
+    var rolls = rollsHtml(card, last && (last.first || last.roll), last && last.first ? last.roll : null);
+    return card.print.replace('class="card"', 'class="pcard"').replace(/<\/div>$/, rolls + '</div>');
+  }
+
+  function counts(faces) {
+    var count = {};
+    faces.forEach(function (f) { count[f] = (count[f] || 0) + 1; });
+    return Object.keys(count).sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10); })
+      .map(function (f) { return [f, count[f]]; });
   }
 
   // what this man's numbers would do right now
@@ -577,44 +597,44 @@
     var sit = Number(G.bases.map(function (r, i) { return r ? i + 1 : ''; }).join('') || 0);
     var speeds = G.bases.filter(Boolean).map(function (r) { return r.batter.card.speed || '-'; }).join('');
     var pitcher = G.fld().pitcher.card;
-    var count = {};
-    card.faces.forEach(function (f) { count[f] = (count[f] || 0) + 1; });
-    var rows = Object.keys(count).sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10); }).map(function (f) {
-      var found = Game.chartResult(DATA, sit, parseInt(f, 10), pitcher.grade, G.outs, speeds, pitcher.ratings);
-      var safe = ['HR', '3B', '2B', '1B'].indexOf(found.result[0]) >= 0;
-      return '<tr' + (safe ? ' class="safe"' : '') + '><td>' + f + '</td><td>&times;' + count[f] + '</td><td class="l">' +
-        esc(found.text) + '</td></tr>';
-    }).join('');
+
+    function table(faces, second) {
+      return '<table class="now">' + counts(faces).map(function (pair) {
+        var f = pair[0], text, safe = false;
+        if (!second && f === '0' && card.col2) text = 'Roll again and read column 2';
+        else {
+          var number = second && DATA.reassign[sit + '|' + f] || f;
+          var grade = second && (f === '7' || f === '8') ? 'D' : pitcher.grade;
+          var found = Game.chartResult(DATA, sit, parseInt(number, 10), grade, G.outs, speeds, pitcher.ratings);
+          safe = ['HR', '3B', '2B', '1B'].indexOf(found.result[0]) >= 0;
+          text = (number !== f ? 'Use the ' + number + ': ' : '') + found.text;
+        }
+        return '<tr' + (safe ? ' class="safe"' : '') + '><td>' + f + '</td><td>&times;' + pair[1] + '</td><td class="l">' +
+          esc(text) + '</td></tr>';
+      }).join('') + '</table>';
+    }
+
     var on = G.bases.map(function (r, i) { return r ? ['1st', '2nd', '3rd'][i] : ''; }).filter(Boolean).join(' and ');
     return '<p><b>THE CHART NOW</b> ' + (on ? 'runner on ' + on : 'bases empty') + ', ' + G.outs + ' out, against ' +
-      esc(pitcher.name) + ' (' + gradeText(pitcher) + ')</p><table class="now">' + rows + '</table>' +
+      esc(pitcher.name) + ' (' + gradeText(pitcher) + ')</p>' + table(card.faces, false) +
+      (card.col2 ? '<p><b>COLUMN 2</b> after a 0. A 7 or 8 here is read as against a Grade D pitcher.</p>' + table(card.col2, true) : '') +
       '<p class="from">The chart wording; the notes in it for outs, speed and pitcher letters are applied for you.</p>';
   }
 
   function showCard(ref) {
     var parts = ref.split(':'), kind = parts[0], id = parts[1];
     var card = kind === 'bat' ? DATA.batting[id] : DATA.pitching[id];
-    var head = '<h2>' + esc(card.name) + (kind === 'bat' ? speedMark(card) : ' <span class="grade">' + gradeText(card) + '</span>') + '</h2>';
-    var body = '', foot = '';
-    var s = card.stats;
+    var body = '';
     if (kind === 'bat') {
-      head += '<p class="from">B: ' + card.bats + ' / T: ' + card.throws + ' &middot; ' +
-        Object.keys(card.positions).map(function (p) { return p + ' ' + card.positions[p]; }).join(', ') + '</p>';
-      var rolled = current && current.last && current.last.batter === id ? current.last.roll : null;
-      body = faceGrid(card, rolled) + chartNow(card);
-      var obp = (s.H + s.BB + s.HBP) / (s.AB + s.BB + s.HBP + s.SF || 1);
-      foot = Stats.avg(s.H, s.AB) + ' BA &middot; ' + Stats.avg(s.H + s.x2B + 2 * s.x3B + 3 * s.HR, s.AB) + ' SLG &middot; ' +
-        Stats.avg(obp, 1) + ' OBP &middot; ' + s.G + ' G &middot; ' + s.AB + ' AB &middot; ' + s.HR + ' HR &middot; ' + s.SB + ' SB';
+      body = chartNow(card);
     } else {
-      head += '<p class="from">' + card.throws + 'HP &middot; ' + s.G + ' G, ' + s.GS + ' GS &middot; Grade ' + card.grade + '</p>';
       var letters = card.ratings.split('').filter(function (l) { return LETTERS[l]; });
       body = letters.length ? letters.map(function (l) {
         return '<p><span class="switch">' + l + '</span> ' + LETTERS[l] + ' batters</p>';
       }).join('') : '<p>No pitching letters.</p>';
-      foot = s.W + '-' + s.L + ' &middot; ' + s.ERA.toFixed(2) + ' ERA &middot; ' + Stats.innings(s.IP) + ' IP &middot; ' + s.SO + ' SO';
     }
-    sheet.innerHTML = '<div class="card ' + kind + '">' + head + body +
-      '<p class="from">' + foot + '</p><button class="plain" data-do="close">Close</button></div>';
+    sheet.innerHTML = '<div class="card ' + kind + '">' + printedCard(card, kind === 'bat' ? id : null) + body +
+      '<button class="plain" data-do="close">Close</button></div>';
     sheet.hidden = false;
     sheet.scrollTop = 0;
   }
@@ -622,7 +642,7 @@
   /* ------------------------------------------------------------ backup */
   function backup() {
     var name = 'a-ball-' + DATA.season + '-backup.json';
-    var text = JSON.stringify({ app: KEY, done: saved.done, live: saved.live, ignored: saved.ignored });
+    var text = JSON.stringify({ app: KEY, done: saved.done, live: saved.live, ignored: saved.ignored, cards: CARDS });
     var file = new File([text], name, { type: 'application/json' });
     // on a phone the share sheet can put the file in Files or send it; some browsers
     // offer to share and then refuse this kind of file, so download instead
@@ -648,7 +668,7 @@
       var s = JSON.parse(text);
       if (s.app !== KEY || !s.done || !s.live) throw new Error('not a backup');
       if (!confirm('Replace the games saved on this device with the backup?')) return;
-      saved = { done: s.done, live: s.live, ignored: s.ignored || {} };
+      saved = upToDate({ done: s.done, live: s.live, ignored: s.ignored || {}, cards: s.cards });
       store();
       render();
     }).catch(function () { alert('That is not a backup file from this app.'); });
