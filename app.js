@@ -419,11 +419,15 @@
 
   /* ------------------------------------------------------------ the game */
   var current = null;                      // the game.js object on screen
+  // the plate appearance just ended, kept on screen until Next: its card, chart result
+  // and the situation it left
+  var held = null;
 
   function open(num) {
     view.name = 'game';
     view.num = num;
     current = null;
+    held = null;
     var g = meta(num);
     if (!rowsOf(g) && saved.live[num]) {
       try { current = Game.replay(DATA, num, saved.live[num]); }
@@ -469,40 +473,63 @@
   function playScreen(g, title) {
     var G = current;
     var html = topBar(title, '<button data-do="restart">Restart</button>');
-    html += lineScore(g, lines(G), sums(G), G.over ? null : { inning: G.inning });
-    if (!G.over) {
-      var batter = G.batter(), pitcher = G.fld().pitcher;
-      var t = Stats.totals(finished());
-      var bs = t.batting[batter.id] || { H: 0, AB: 0, HR: 0, RBI: 0 };
-      var ps = t.pitching[pitcher.id];
-      var today = Stats.parseLog(batter.log);
-      // the pitcher's record and ERA with today's earned runs and outs counted in
-      var ip = (ps ? ps.IP : 0) + pitcher.s.outs / 3;
-      var er = (ps ? ps.ER : 0) + pitcher.s.ER + G.earned();
-      var line = (ps ? ps.W + '-' + ps.L : '0-0') + (ip ? ', ' + Stats.era(er, ip) + ' ERA' : '');
-      // one colour for the visitors and one for the home team, so the boxes swap each half inning
-      var batSide = G.half ? 'home' : 'away', pitSide = G.half ? 'away' : 'home';
-      html += '<div class="situation">' + diamond(G) +
-        '<div class="count"><div class="inning">' + (G.half ? '&#9660;' : '&#9650;') + ' ' + G.inning + '</div>' +
-        '<div class="outs">' + [0, 1].map(function (i) { return '<i' + (G.outs > i ? ' class="on"' : '') + '></i>'; }).join('') +
-        '<span>' + G.outs + ' out</span></div><button class="boxbtn" data-do="box">Box Score</button></div></div>';
-      html += '<div class="matchup">' +
-        '<button class="' + batSide + '" data-card="bat:' + batter.id + '"><small>At bat &middot; ' + batter.pos + ' &middot; ' + G.bat().team + '</small>' +
-        '<b>' + esc(batter.card.name) + speedMark(batter.card) + '</b><span>' + today.H + ' for ' + today.AB + ' today &middot; ' +
-        Stats.avg((bs.H || 0) + today.H, (bs.AB || 0) + today.AB) + ', ' + ((bs.HR || 0) + today.HR) + ' HR</span></button>' +
-        '<button class="' + pitSide + '" data-card="pit:' + pitcher.id + '"><small>Pitching &middot; ' + G.fld().team + '</small><b>' + esc(pitcher.card.name) +
-        ' <span class="grade">' + gradeText(pitcher.card) + '</span></b><span>' + line + ' &middot; ' + pitcher.s.SO + ' SO today</span></button></div>';
-      // the bar keeps its height when there is nothing to say, so the buttons never move
-      var notes = Stats.hitterNotes(finished().filter(function (x) { return x.num < g.num; }),
-        batter.id, batter.log, DATA.teams.length).slice(0, 2);
-      html += '<div class="buzz ' + batSide + (notes.length ? '' : ' quiet') + '">' +
-        notes.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('') + '</div>';
+    if (G.over && !held) {
+      html += lineScore(g, lines(G), sums(G), null) + '<div id="roll">' + rollHtml(G.last) + '</div>' +
+        '<div class="bar">' + buttons(G) + '</div>' + boxScore(g, Game.resultRows(G), null, true);
+      return html + '<h3>Play by play</h3>' + playList(G.plays);
     }
-    html += '<div id="roll">' + rollHtml(G.last) + '</div>';
+    var at = held || { inning: G.inning, half: G.half, outs: G.outs, bases: G.bases, batter: G.batter().id };
+    var side = G.sides[at.half], field = G.sides[1 - at.half];
+    var batter = side.lineup.filter(function (b) { return b.id === at.batter; })[0], pitcher = field.pitcher;
+    var last = G.last && G.last.batter === at.batter ? G.last : null;
+    var t = Stats.totals(finished().filter(function (x) { return x.num !== g.num; }));
+    var bs = t.batting[batter.id] || { H: 0, AB: 0, HR: 0 };
+    var ps = t.pitching[pitcher.id];
+    var today = Stats.parseLog(batter.log);
+    // the pitcher's record and ERA with today's earned runs and outs counted in
+    var ip = (ps ? ps.IP : 0) + pitcher.s.outs / 3;
+    var er = (ps ? ps.ER : 0) + pitcher.s.ER + (at.half === G.half ? G.earned() : 0);
+    var line = (ps ? ps.W + '-' + ps.L : '0-0') + (ip ? ', ' + Stats.era(er, ip) + ' ERA' : '');
+    // one colour for the visitors and one for the home team, so they swap each half inning
+    var batSide = at.half ? 'home' : 'away', pitSide = at.half ? 'away' : 'home';
+
+    html += lineScore(g, lines(G), sums(G), G.over ? null : { inning: at.inning });
+    html += '<div class="situation">' + diamond(at) +
+      '<div class="count"><button class="boxbtn" data-do="box">Box Score</button><div><div class="inning">' + (at.half ? '&#9660;' : '&#9650;') + ' ' + at.inning + '</div>' +
+      '<div class="outs">' + [0, 1, 2].map(function (i) { return '<i' + (at.outs > i ? ' class="on"' : '') + '></i>'; }).join('') +
+      '<span>' + at.outs + ' out</span></div></div></div></div>';
+    html += '<button class="mound ' + pitSide + '" data-card="pit:' + pitcher.id + '"><small>' + field.team + ' pitching</small> <b>' +
+      esc(pitcher.card.name) + ' <span class="grade">' + gradeText(pitcher.card) + '</span></b><span>' + line + ' &middot; ' +
+      pitcher.s.SO + ' SO</span></button>';
+
+    // the batter: his day and his record, then the comments on him (hitting streak, league leads,
+    // cycle watch and so on). After the roll they count what he has just done.
+    var notes = Stats.hitterNotes(finished().filter(function (x) { return x.num < g.num; }),
+      batter.id, batter.log, DATA.teams.length, batter.pos === 'P').slice(0, 2);
+    html += '<button class="atbat ' + batSide + '" data-card="bat:' + batter.id + '"><span class="who"><small>' + side.team +
+      ' batting</small> <b>' + esc(batter.card.name) + speedMark(batter.card) + '</b><span>' + today.H + ' for ' + today.AB +
+      ' today &middot; ' + Stats.avg(bs.H + today.H, bs.AB + today.AB) + ', ' + (bs.HR + today.HR) + ' HR</span></span>' +
+      notes.map(function (n) { return '<span class="buzz">' + esc(n) + '</span>'; }).join('') + '</button>';
+
+    // the batter's card, with the chart result laid over its top half
+    html += '<div class="stage ' + batSide + '" ' + (held ? 'data-do="next"' : 'data-card="bat:' + batter.id + '"') + '>' +
+      printedCard(batter.card, batter.id) +
+      '<div class="chartcard" data-do="peek"' + (last ? '' : ' hidden') + '>' + (last ? chartHtml(last) : '') + '</div></div>';
+
+    html += '<div class="strip ' + batSide + (last ? '' : ' quiet') + '">' + (last ? [last.text, last.note] : []).filter(Boolean)
+      .map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('') + '</div>';
     html += '<div class="bar">' + buttons(G) + '</div>';
-    if (G.over) html += boxScore(g, Game.resultRows(G), null, true);
     html += '<h3>Play by play</h3>' + playList(G.plays);
     return html;
+  }
+
+  // the dice, the card's entry for them, and what the chart makes of it
+  function chartHtml(last) {
+    return '<div class="dice">' + last.dice.map(function (v, i) { return dieHtml(v, COLORS[i]); }).join('') +
+      '<span class="entry"><i>' + last.roll + '-</i><b>' + esc(last.face) + '</b></span>' +
+      (last.first ? '<small>column 2</small>' : '') + '</div>' +
+      '<p class="result">' + esc(last.label) + '</p>' +
+      (last.chart ? '<p class="from">' + (last.bunt ? 'Bunt chart' : 'Chart') + ' ' + last.number + ': ' + esc(last.chart) + '</p>' : '');
   }
 
   function diamond(G) {
@@ -534,6 +561,11 @@
   }
 
   function buttons(G) {
+    if (held) {
+      var label = G.over ? 'Final<small>See the box score</small>'
+        : (G.half !== held.half ? 'Next half inning' : 'Next batter') + '<small>' + esc(G.batter().card.name) + '</small>';
+      return '<button class="swing extra" data-do="next">' + label + '</button>';
+    }
     if (G.over) return '<button class="swing" data-do="home">Back to schedule</button>';
     if (G.column2) return '<button class="swing extra" data-act="swing">Roll Column 2</button>';
     return '<button class="bunt" data-act="bunt"' + (G.canBunt() ? '' : ' disabled') + '>Bunt</button>' +
@@ -543,7 +575,13 @@
   function act(type) {
     if (rolling || !current) return;
     var G = current, num = view.num;
+    var half = G.half, inning = G.inning, batter = G.batter().id, second = !!G.column2;
     var action = G.roll(type, die);
+    // a new batter or a new half: hold this one on screen
+    var same = G.half === half;
+    held = G.over || !same || G.batter().id !== batter
+      ? { inning: inning, half: half, batter: batter, outs: same ? G.outs : 3, bases: same ? G.bases : [null, null, null] }
+      : null;
     // saved before the dice stop tumbling, so a roll can't be taken back
     (saved.live[num] || (saved.live[num] = [])).push(action);
     if (G.over) {
@@ -554,9 +592,17 @@
 
     rolling = true;
     app.querySelectorAll('.bar button').forEach(function (b) { b.disabled = true; });
+    var chart = app.querySelector('.chartcard');
+    if (chart) {
+      chart.hidden = false;
+      chart.classList.remove('faded', 'low');
+      chart.innerHTML = '<div class="dice">' + dieHtml(die(), 'red') + dieHtml(die(), 'white') + '</div>';
+      // the last mark goes, except the 0 that sent us to column 2
+      if (!second) app.querySelectorAll('.stage b.hit').forEach(function (b) { b.classList.remove('hit'); });
+    }
     var ticks = 0;
     var timer = setInterval(function () {
-      Array.prototype.forEach.call(app.querySelectorAll('#roll .die'), function (el) {
+      Array.prototype.forEach.call(app.querySelectorAll('#roll .die, .chartcard .die'), function (el) {
         el.outerHTML = dieHtml(die(), el.classList[1]);
       });
       if (++ticks >= 6) {
@@ -701,6 +747,18 @@
   /* ------------------------------------------------------------ events */
   function render() {
     app.innerHTML = view.name === 'home' ? home() : gameScreen();
+    uncover();
+  }
+
+  // long chart wording on a small screen: if the box would hide the number rolled, it goes to the foot of the card
+  function uncover() {
+    var chart = app.querySelector('.chartcard:not([hidden])');
+    if (!chart) return;
+    var foot = chart.getBoundingClientRect().bottom;
+    var hidden = Array.prototype.some.call(app.querySelectorAll('.stage b.hit'), function (b) {
+      return b.parentNode.getBoundingClientRect().top < foot - 2;
+    });
+    if (hidden) chart.classList.add('low');
   }
 
   function goHome() {
@@ -724,7 +782,9 @@
     if (el.hasAttribute('data-card')) return showCard(el.getAttribute('data-card'));
     if (what === 'home') return goHome();
     if (what === 'box') return showBox();
-    if (what === 'play') { current = Game.create(DATA, view.num); render(); window.scrollTo(0, 0); return; }
+    if (what === 'peek') { el.classList.toggle('faded'); return; }
+    if (what === 'next') { held = null; render(); window.scrollTo(0, 0); return; }
+    if (what === 'play') { current = Game.create(DATA, view.num); held = null; render(); window.scrollTo(0, 0); return; }
     if (what === 'restart' && confirm('Throw away this game and start it over?')) {
       delete saved.live[view.num];
       delete saved.done[view.num];
