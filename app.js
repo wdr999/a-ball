@@ -497,7 +497,9 @@
     html += '<div class="situation">' + diamond(at) +
       '<div class="count"><button class="boxbtn" data-do="box">Box Score</button><div><div class="inning">' + (at.half ? '&#9660;' : '&#9650;') + ' ' + at.inning + '</div>' +
       '<div class="outs">' + [0, 1, 2].map(function (i) { return '<i' + (at.outs > i ? ' class="on"' : '') + '></i>'; }).join('') +
-      '<span>' + at.outs + ' out</span></div></div></div></div>';
+      '<span>' + at.outs + ' out</span></div>' +
+      '<div class="pitchcount">' + (held || G.over ? '&nbsp;' : 'Count <b>' + G.balls + '-' + G.strikes + '</b>') +
+      '</div></div></div></div>';
     html += '<button class="mound ' + pitSide + '" data-card="pit:' + pitcher.id + '"><small>' + field.team + ' pitching</small> <b>' +
       esc(pitcher.card.name) + ' <span class="grade">' + gradeText(pitcher.card) + '</span></b><span>' + line + ' &middot; ' +
       pitcher.s.SO + ' SO</span></button>';
