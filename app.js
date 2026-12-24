@@ -422,6 +422,7 @@
 
   /* ------------------------------------------------------------ the game */
   var current = null;                      // the game.js object on screen
+  var infield = false;                     // the infield is in for the man now batting
   // the plate appearance just ended, kept on screen until Next: its card, chart result
   // and the situation it left
   var held = null;
@@ -431,6 +432,7 @@
     view.num = num;
     current = null;
     held = null;
+    infield = false;
     var g = meta(num);
     if (!rowsOf(g) && saved.live[num]) {
       try { current = Game.replay(DATA, num, saved.live[num]); }
@@ -534,7 +536,7 @@
       '<span class="entry"><i>' + last.roll + '-</i><b>' + esc(last.face) + '</b></span>' +
       (last.first ? '<small>column 2</small>' : '') + '</div>' +
       '<p class="result">' + esc(last.label) + '</p>' +
-      (last.chart ? '<p class="from">' + (last.bunt ? 'Bunt chart' : 'Chart') + ' ' + last.number + ': ' + esc(last.chart) + '</p>' : '');
+      (last.chart ? '<p class="from">' + (last.bunt ? 'Bunt chart' : last.infield ? 'Infield in, chart' : 'Chart') + ' ' + last.number + ': ' + esc(last.chart) + '</p>' : '');
   }
 
   function diamond(G) {
@@ -560,7 +562,7 @@
     return '<div class="dice">' + dice + '<span class="entry"><i>' + last.roll + '-</i><b>' + esc(last.face) + '</b></span>' +
       (last.first ? '<small>column 2</small>' : '') + '</div>' +
       '<p class="result">' + esc(last.label) + '</p>' +
-      (last.chart ? '<p class="from">' + (last.bunt ? 'Bunt chart' : 'Chart') + ' ' + last.number + ': ' + esc(last.chart) + '</p>' : '') +
+      (last.chart ? '<p class="from">' + (last.bunt ? 'Bunt chart' : last.infield ? 'Infield in, chart' : 'Chart') + ' ' + last.number + ': ' + esc(last.chart) + '</p>' : '') +
       (last.note ? '<p class="flag">' + esc(last.note) + '</p>' : '') +
       (last.text ? '<p class="said">' + esc(last.text) + '</p>' : '');
   }
@@ -573,20 +575,26 @@
     }
     if (G.over) return '<button class="swing" data-do="home">Back to schedule</button>';
     if (G.column2) return '<button class="swing extra" data-act="swing">Roll Column 2</button>';
-    return '<button class="bunt" data-act="bunt"' + (G.canBunt() ? '' : ' disabled') + '>Bunt</button>' +
+    var field = G.canInfield() ? '<button class="infield' + (infield ? ' on' : '') + '" data-do="infield" aria-pressed="' +
+      infield + '">' + infieldLabel() + '</button>' : '';
+    return field + '<button class="bunt" data-act="bunt"' + (G.canBunt() ? '' : ' disabled') + '>Bunt</button>' +
       '<button class="swing" data-act="swing">Swing Away</button>';
   }
+
+  function infieldLabel() { return 'Infield<br>' + (infield ? 'In' : 'Back'); }
 
   function act(type) {
     if (rolling || !current) return;
     var G = current, num = view.num;
     var half = G.half, inning = G.inning, batter = G.batter().id, second = !!G.column2;
-    var action = G.roll(type, die);
+    var action = G.roll(type, die, infield);
     // a new batter or a new half: hold this one on screen
     var same = G.half === half;
     held = G.over || !same || G.batter().id !== batter
       ? { inning: inning, half: half, batter: batter, outs: same ? G.outs : 3, bases: same ? G.bases : [null, null, null] }
       : null;
+    // the infield goes back for the next man, and once nobody is on third
+    if (!same || G.batter().id !== batter || !G.canInfield()) infield = false;
     // saved before the dice stop tumbling, so a roll can't be taken back
     (saved.live[num] || (saved.live[num] = [])).push(action);
     if (G.over) {
@@ -787,6 +795,13 @@
     if (el.hasAttribute('data-card')) return showCard(el.getAttribute('data-card'));
     if (what === 'home') return goHome();
     if (what === 'box') return showBox();
+    if (what === 'infield') {                                  // just the button: the screen stays put
+      infield = !infield;
+      el.classList.toggle('on', infield);
+      el.setAttribute('aria-pressed', String(infield));
+      el.innerHTML = infieldLabel();
+      return;
+    }
     if (what === 'peek') { el.classList.toggle('faded'); return; }
     if (what === 'next') { held = null; render(); window.scrollTo(0, 0); return; }
     if (what === 'play') { current = Game.create(DATA, view.num); held = null; render(); window.scrollTo(0, 0); return; }
